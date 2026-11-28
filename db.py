@@ -1,3 +1,4 @@
+
 import os
 import hashlib
 import secrets
@@ -9,7 +10,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-
 # =====================================
 # Database connection
 # =====================================
@@ -18,15 +18,15 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 
 
 def connect():
+    database_url = os.getenv("DATABASE_URL") or DATABASE_URL
 
-    if not DATABASE_URL:
-        raise RuntimeError(
-            "DATABASE_URL is not configured."
-        )
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is not configured.")
 
     return psycopg.connect(
-        DATABASE_URL,
-        row_factory=dict_row
+        database_url,
+        row_factory=dict_row,
+        connect_timeout=15
     )
 
 
@@ -35,7 +35,6 @@ def connect():
 # =====================================
 
 def hash_password(password):
-
     salt = secrets.token_bytes(16)
 
     digest = hashlib.pbkdf2_hmac(
@@ -49,11 +48,8 @@ def hash_password(password):
 
 
 def verify_password(password, stored):
-
     try:
-
         salt_hex, digest_hex = stored.split("$", 1)
-
         salt = bytes.fromhex(salt_hex)
 
         digest = hashlib.pbkdf2_hmac(
@@ -68,8 +64,7 @@ def verify_password(password, stored):
             digest_hex
         )
 
-    except Exception:
-
+    except (ValueError, AttributeError):
         return False
 
 
@@ -78,7 +73,6 @@ def verify_password(password, stored):
 # =====================================
 
 def init_db():
-
     with connect() as con:
 
         con.execute("""
@@ -106,36 +100,30 @@ def init_db():
             )
         """)
 
-        username = os.getenv(
-            "ADMIN_USERNAME",
-            "admin"
-        )
+        username = os.getenv("ADMIN_USERNAME", "admin")
+        password = os.getenv("ADMIN_PASSWORD")
 
-        password = os.getenv(
-            "ADMIN_PASSWORD",
-            "ChangeThisImmediately"
-        )
+        if not password:
+            raise RuntimeError(
+                "ADMIN_PASSWORD environment variable is missing."
+            )
 
         existing = con.execute(
             """
-            SELECT 1 FROM admins
+            SELECT 1
+            FROM admins
             WHERE username = %s
             """,
             (username,)
         ).fetchone()
 
         if not existing:
-
             con.execute(
                 """
-                INSERT INTO admins
-                (username, password_hash)
+                INSERT INTO admins (username, password_hash)
                 VALUES (%s, %s)
                 """,
-                (
-                    username,
-                    hash_password(password)
-                )
+                (username, hash_password(password))
             )
 
 
@@ -152,22 +140,12 @@ def create_work_order(data):
     ]
 
     for field in required:
-
         if not str(data.get(field, "")).strip():
-
-            raise ValueError(
-                f"{field} is required"
-            )
+            raise ValueError(f"{field} is required")
 
     priority = data.get("priority", "Medium")
 
-    if priority not in [
-        "Low",
-        "Medium",
-        "High",
-        "Urgent"
-    ]:
-
+    if priority not in ["Low", "Medium", "High", "Urgent"]:
         raise ValueError("Invalid priority")
 
     token = secrets.token_urlsafe(18)
@@ -176,8 +154,7 @@ def create_work_order(data):
 
         order = con.execute(
             """
-            INSERT INTO work_orders
-            (
+            INSERT INTO work_orders (
                 property_name,
                 unit,
                 title,
@@ -223,10 +200,10 @@ def list_work_orders(status=None, limit=50):
     with connect() as con:
 
         if status:
-
             rows = con.execute(
                 """
-                SELECT * FROM work_orders
+                SELECT *
+                FROM work_orders
                 WHERE status = %s
                 ORDER BY created_at DESC
                 LIMIT %s
@@ -235,10 +212,10 @@ def list_work_orders(status=None, limit=50):
             ).fetchall()
 
         else:
-
             rows = con.execute(
                 """
-                SELECT * FROM work_orders
+                SELECT *
+                FROM work_orders
                 ORDER BY created_at DESC
                 LIMIT %s
                 """,
@@ -273,13 +250,9 @@ def update_work_order(order_id, **fields):
     }
 
     if not updates:
-
-        raise ValueError(
-            "No fields to update"
-        )
+        raise ValueError("No fields to update")
 
     if "status" in updates:
-
         if updates["status"] not in [
             "Open",
             "Scheduled",
@@ -287,18 +260,15 @@ def update_work_order(order_id, **fields):
             "Completed",
             "Cancelled"
         ]:
-
             raise ValueError("Invalid status")
 
     if "priority" in updates:
-
         if updates["priority"] not in [
             "Low",
             "Medium",
             "High",
             "Urgent"
         ]:
-
             raise ValueError("Invalid priority")
 
     columns = ", ".join(
@@ -321,10 +291,7 @@ def update_work_order(order_id, **fields):
         ).fetchone()
 
         if not updated:
-
-            raise ValueError(
-                "Work order not found"
-            )
+            raise ValueError("Work order not found")
 
         return updated
 
