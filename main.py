@@ -54,7 +54,9 @@ app = FastAPI(
 session_secret = os.getenv("SESSION_SECRET")
 
 if not session_secret:
-    raise RuntimeError("SESSION_SECRET environment variable is missing")
+    raise RuntimeError(
+        "SESSION_SECRET environment variable is missing"
+    )
 
 app.add_middleware(
     SessionMiddleware,
@@ -92,11 +94,39 @@ def health():
 
 
 # =====================================
+# Database diagnostic
+# =====================================
+
+@app.get("/api/debug/database")
+def debug_database():
+
+    with connect() as con:
+
+        result = con.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                MIN(id) AS first_id,
+                MAX(id) AS last_id
+            FROM work_orders
+            """
+        ).fetchone()
+
+    return {
+        "database": "PostgreSQL",
+        "total_work_orders": result["total"],
+        "first_work_order_id": result["first_id"],
+        "last_work_order_id": result["last_id"]
+    }
+
+
+# =====================================
 # Authentication
 # =====================================
 
 @app.get("/login")
 def login_page(request: Request):
+
     return templates.TemplateResponse(
         "login.html",
         {
@@ -114,6 +144,7 @@ def login(
 ):
 
     with connect() as con:
+
         user = con.execute(
             """
             SELECT *
@@ -127,6 +158,7 @@ def login(
         password,
         user["password_hash"]
     ):
+
         return templates.TemplateResponse(
             "login.html",
             {
@@ -146,6 +178,7 @@ def login(
 
 @app.post("/logout")
 def logout(request: Request):
+
     request.session.clear()
 
     return RedirectResponse(
@@ -165,6 +198,7 @@ def dashboard(
 ):
 
     if not request.session.get("user"):
+
         return RedirectResponse(
             "/login",
             status_code=303
@@ -268,6 +302,7 @@ def track(
     order = get_by_token(token)
 
     if not order:
+
         raise HTTPException(
             status_code=404,
             detail="Tracking link not found"
@@ -287,9 +322,11 @@ def track(
 # =====================================
 
 class WorkOrderCreate(BaseModel):
+
     property_name: str
     title: str
     description: str
+
     unit: str = ""
     requester: str = ""
     priority: str = "Medium"
@@ -298,6 +335,7 @@ class WorkOrderCreate(BaseModel):
 
 
 class WorkOrderUpdate(BaseModel):
+
     status: str | None = None
     assignee: str | None = None
     priority: str | None = None
@@ -317,11 +355,13 @@ class WorkOrderUpdate(BaseModel):
 def api_create_work_order(data: WorkOrderCreate):
 
     try:
+
         return create_work_order(
             data.model_dump()
         )
 
     except ValueError as error:
+
         raise HTTPException(
             status_code=400,
             detail=str(error)
@@ -355,6 +395,7 @@ def api_update_work_order(
 ):
 
     try:
+
         fields = data.model_dump(
             exclude_unset=True
         )
@@ -365,6 +406,7 @@ def api_update_work_order(
         )
 
     except ValueError as error:
+
         raise HTTPException(
             status_code=400,
             detail=str(error)
