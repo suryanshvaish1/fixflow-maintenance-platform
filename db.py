@@ -1,34 +1,38 @@
 import os
-import sqlite3
 import hashlib
 import secrets
 
-from pathlib import Path
+import psycopg
+
+from psycopg.rows import dict_row
 from dotenv import load_dotenv
 
 load_dotenv()
 
-DB_FILE = os.getenv(
-    "DATABASE_FILE",
-    "./data/fixflow.db"
-)
+
+# =====================================
+# Database connection
+# =====================================
+
+DATABASE_URL = os.getenv("DATABASE_URL")
 
 
 def connect():
 
-    Path(DB_FILE).parent.mkdir(
-        parents=True,
-        exist_ok=True
+    if not DATABASE_URL:
+        raise RuntimeError(
+            "DATABASE_URL is not configured."
+        )
+
+    return psycopg.connect(
+        DATABASE_URL,
+        row_factory=dict_row
     )
 
-    con = sqlite3.connect(DB_FILE)
 
-    con.row_factory = sqlite3.Row
-
-    con.execute("PRAGMA foreign_keys=ON")
-
-    return con
-
+# =====================================
+# Password security
+# =====================================
 
 def hash_password(password):
 
@@ -69,54 +73,43 @@ def verify_password(password, stored):
         return False
 
 
+# =====================================
+# Initialize database
+# =====================================
+
 def init_db():
 
     with connect() as con:
 
-        con.executescript("""
-
-        CREATE TABLE IF NOT EXISTS admins (
-
-            username TEXT PRIMARY KEY,
-
-            password_hash TEXT NOT NULL
-
-        );
-
-
-        CREATE TABLE IF NOT EXISTS work_orders (
-
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-            property_name TEXT NOT NULL,
-
-            unit TEXT,
-
-            title TEXT NOT NULL,
-
-            description TEXT NOT NULL,
-
-            requester TEXT,
-
-            priority TEXT DEFAULT 'Medium',
-
-            status TEXT DEFAULT 'Open',
-
-            assignee TEXT,
-
-            due_date TEXT,
-
-            public_token TEXT UNIQUE NOT NULL,
-
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-
-            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-
-        );
-
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS admins (
+                username TEXT PRIMARY KEY,
+                password_hash TEXT NOT NULL
+            )
         """)
 
-        username = os.getenv("ADMIN_USERNAME", "admin")
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS work_orders (
+                id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                property_name TEXT NOT NULL,
+                unit TEXT,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                requester TEXT,
+                priority TEXT DEFAULT 'Medium',
+                status TEXT DEFAULT 'Open',
+                assignee TEXT,
+                due_date TEXT,
+                public_token TEXT UNIQUE NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        username = os.getenv(
+            "ADMIN_USERNAME",
+            "admin"
+        )
 
         password = os.getenv(
             "ADMIN_PASSWORD",
@@ -124,7 +117,10 @@ def init_db():
         )
 
         existing = con.execute(
-            "SELECT 1 FROM admins WHERE username=?",
+            """
+            SELECT 1 FROM admins
+            WHERE username = %s
+            """,
             (username,)
         ).fetchone()
 
@@ -134,11 +130,18 @@ def init_db():
                 """
                 INSERT INTO admins
                 (username, password_hash)
-                VALUES (?, ?)
+                VALUES (%s, %s)
                 """,
-                (username, hash_password(password))
+                (
+                    username,
+                    hash_password(password)
+                )
             )
 
+
+# =====================================
+# Create work order
+# =====================================
 
 def create_work_order(data):
 
@@ -171,7 +174,7 @@ def create_work_order(data):
 
     with connect() as con:
 
-        cursor = con.execute(
+        order = con.execute(
             """
             INSERT INTO work_orders
             (
@@ -186,9 +189,12 @@ def create_work_order(data):
                 due_date,
                 public_token
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (
+                %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s
+            )
+            RETURNING *
             """,
-
             (
                 data["property_name"],
                 data.get("unit", ""),
@@ -201,15 +207,14 @@ def create_work_order(data):
                 data.get("due_date", ""),
                 token
             )
-        )
-
-        order = con.execute(
-            "SELECT * FROM work_orders WHERE id=?",
-            (cursor.lastrowid,)
         ).fetchone()
 
-        return dict(order)
+        return order
 
+
+# =====================================
+# List work orders
+# =====================================
 
 def list_work_orders(status=None, limit=50):
 
@@ -222,9 +227,9 @@ def list_work_orders(status=None, limit=50):
             rows = con.execute(
                 """
                 SELECT * FROM work_orders
-                WHERE status=?
+                WHERE status = %s
                 ORDER BY created_at DESC
-                LIMIT ?
+                LIMIT %s
                 """,
                 (status, limit)
             ).fetchall()
@@ -235,13 +240,17 @@ def list_work_orders(status=None, limit=50):
                 """
                 SELECT * FROM work_orders
                 ORDER BY created_at DESC
-                LIMIT ?
+                LIMIT %s
                 """,
                 (limit,)
             ).fetchall()
 
-        return [dict(row) for row in rows]
+        return rows
 
+
+# =====================================
+# Update work order
+# =====================================
 
 def update_work_order(order_id, **fields):
 
@@ -265,7 +274,9 @@ def update_work_order(order_id, **fields):
 
     if not updates:
 
-        raise ValueError("No fields to update")
+        raise ValueError(
+            "No fields to update"
+        )
 
     if "status" in updates:
 
@@ -291,34 +302,36 @@ def update_work_order(order_id, **fields):
             raise ValueError("Invalid priority")
 
     columns = ", ".join(
-        f"{key}=?" for key in updates
+        f"{key} = %s" for key in updates
     )
 
     values = list(updates.values())
 
     with connect() as con:
 
-        cursor = con.execute(
+        updated = con.execute(
             f"""
             UPDATE work_orders
             SET {columns},
-                updated_at=CURRENT_TIMESTAMP
-            WHERE id=?
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = %s
+            RETURNING *
             """,
             (*values, order_id)
-        )
-
-        if cursor.rowcount == 0:
-
-            raise ValueError("Work order not found")
-
-        updated = con.execute(
-            "SELECT * FROM work_orders WHERE id=?",
-            (order_id,)
         ).fetchone()
 
-        return dict(updated)
+        if not updated:
 
+            raise ValueError(
+                "Work order not found"
+            )
+
+        return updated
+
+
+# =====================================
+# Get work order by tracking token
+# =====================================
 
 def get_by_token(token):
 
@@ -328,9 +341,9 @@ def get_by_token(token):
             """
             SELECT *
             FROM work_orders
-            WHERE public_token=?
+            WHERE public_token = %s
             """,
             (token,)
         ).fetchone()
 
-        return dict(row) if row else None
+        return row
