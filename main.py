@@ -1,3 +1,4 @@
+
 import os
 
 from contextlib import asynccontextmanager
@@ -94,7 +95,7 @@ def health():
 
 
 # =====================================
-# Database diagnostic
+# Temporary database diagnostic
 # =====================================
 
 @app.get("/api/debug/database")
@@ -339,75 +340,4 @@ class WorkOrderUpdate(BaseModel):
     status: str | None = None
     assignee: str | None = None
     priority: str | None = None
-    due_date: str | None = None
-    title: str | None = None
-    description: str | None = None
-    requester: str | None = None
-    property_name: str | None = None
-    unit: str | None = None
-
-
-# =====================================
-# MCP API: Create work order
-# =====================================
-
-@app.post("/api/work-orders")
-def api_create_work_order(data: WorkOrderCreate):
-
-    try:
-
-        return create_work_order(
-            data.model_dump()
-        )
-
-    except ValueError as error:
-
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
-
-
-# =====================================
-# MCP API: List work orders
-# =====================================
-
-@app.get("/api/work-orders")
-def api_list_work_orders(
-    status: str = "",
-    limit: int = 50
-):
-
-    return list_work_orders(
-        status or None,
-        limit
-    )
-
-
-# =====================================
-# MCP API: Update work order
-# =====================================
-
-@app.patch("/api/work-orders/{order_id}")
-def api_update_work_order(
-    order_id: int,
-    data: WorkOrderUpdate
-):
-
-    try:
-
-        fields = data.model_dump(
-            exclude_unset=True
-        )
-
-        return update_work_order(
-            order_id,
-            **fields
-        )
-
-    except ValueError as error:
-
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
+    due_date: str
