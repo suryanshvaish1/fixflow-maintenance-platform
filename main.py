@@ -1,3 +1,4 @@
+
 import os
 
 from contextlib import asynccontextmanager
@@ -9,6 +10,8 @@ from fastapi import (
     Form,
     HTTPException
 )
+
+from pydantic import BaseModel
 
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -29,11 +32,13 @@ from db import (
 load_dotenv()
 
 
+# =====================================
+# Application lifecycle
+# =====================================
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
     init_db()
-
     yield
 
 
@@ -43,6 +48,10 @@ app = FastAPI(
 )
 
 
+# =====================================
+# Session configuration
+# =====================================
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.getenv("SESSION_SECRET"),
@@ -50,30 +59,39 @@ app.add_middleware(
 )
 
 
+# =====================================
+# Static files and templates
+# =====================================
+
 app.mount(
     "/static",
     StaticFiles(directory="static"),
     name="static"
 )
 
-
 templates = Jinja2Templates(
     directory="templates"
 )
 
 
+# =====================================
+# Health check
+# =====================================
+
 @app.get("/health")
 def health():
-
     return {
         "status": "running",
         "application": "FixFlow"
     }
 
 
+# =====================================
+# Authentication
+# =====================================
+
 @app.get("/login")
 def login_page(request: Request):
-
     return templates.TemplateResponse(
         "login.html",
         {
@@ -91,7 +109,6 @@ def login(
 ):
 
     with connect() as con:
-
         user = con.execute(
             "SELECT * FROM admins WHERE username=?",
             (username,)
@@ -101,7 +118,6 @@ def login(
         password,
         user["password_hash"]
     ):
-
         return templates.TemplateResponse(
             "login.html",
             {
@@ -121,7 +137,6 @@ def login(
 
 @app.post("/logout")
 def logout(request: Request):
-
     request.session.clear()
 
     return RedirectResponse(
@@ -130,11 +145,17 @@ def logout(request: Request):
     )
 
 
+# =====================================
+# Dashboard
+# =====================================
+
 @app.get("/")
-def dashboard(request: Request, status: str = ""):
+def dashboard(
+    request: Request,
+    status: str = ""
+):
 
     if not request.session.get("user"):
-
         return RedirectResponse(
             "/login",
             status_code=303
@@ -157,6 +178,10 @@ def dashboard(request: Request, status: str = ""):
     )
 
 
+# =====================================
+# Create work order through dashboard
+# =====================================
+
 @app.post("/orders")
 def create_order_ui(
     request: Request,
@@ -171,7 +196,6 @@ def create_order_ui(
 ):
 
     if not request.session.get("user"):
-
         raise HTTPException(status_code=401)
 
     create_work_order({
@@ -191,6 +215,10 @@ def create_order_ui(
     )
 
 
+# =====================================
+# Update work order through dashboard
+# =====================================
+
 @app.post("/orders/{order_id}/update")
 def update_order_ui(
     request: Request,
@@ -202,7 +230,6 @@ def update_order_ui(
 ):
 
     if not request.session.get("user"):
-
         raise HTTPException(status_code=401)
 
     update_work_order(
@@ -219,6 +246,10 @@ def update_order_ui(
     )
 
 
+# =====================================
+# Public work-order tracking
+# =====================================
+
 @app.get("/track/{token}")
 def track(
     request: Request,
@@ -228,7 +259,6 @@ def track(
     order = get_by_token(token)
 
     if not order:
-
         raise HTTPException(
             status_code=404,
             detail="Tracking link not found"
@@ -241,3 +271,92 @@ def track(
             "order": order
         }
     )
+
+
+# =====================================
+# MCP API request models
+# =====================================
+
+class WorkOrderCreate(BaseModel):
+    property_name: str
+    title: str
+    description: str
+    unit: str = ""
+    requester: str = ""
+    priority: str = "Medium"
+    assignee: str = ""
+    due_date: str = ""
+
+
+class WorkOrderUpdate(BaseModel):
+    status: str | None = None
+    assignee: str | None = None
+    priority: str | None = None
+    due_date: str | None = None
+    title: str | None = None
+    description: str | None = None
+    requester: str | None = None
+    property_name: str | None = None
+    unit: str | None = None
+
+
+# =====================================
+# MCP API: Create work order
+# =====================================
+
+@app.post("/api/work-orders")
+def api_create_work_order(data: WorkOrderCreate):
+
+    try:
+        return create_work_order(
+            data.model_dump()
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+
+# =====================================
+# MCP API: List work orders
+# =====================================
+
+@app.get("/api/work-orders")
+def api_list_work_orders(
+    status: str = "",
+    limit: int = 50
+):
+
+    return list_work_orders(
+        status or None,
+        limit
+    )
+
+
+# =====================================
+# MCP API: Update work order
+# =====================================
+
+@app.patch("/api/work-orders/{order_id}")
+def api_update_work_order(
+    order_id: int,
+    data: WorkOrderUpdate
+):
+
+    try:
+        fields = data.model_dump(
+            exclude_unset=True
+        )
+
+        return update_work_order(
+            order_id,
+            **fields
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
