@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="tracking-box">
+
+    <h1>Maintenance Tracking</h1>
+
+    <h3>{{ order.title }}</h3>
+
+    <p>
+        Property: {{ order.property_name }}
+    </p>
+
+    <p>
+        Unit: {{ order.unit }}
+    </p>
+
+    <p>
+        Description: {{ order.description }}
+    </p>
+
+    <p>
+        Priority: {{ order.priority }}
+    </p>
+
+    <h2>Status: {{ order.status }}</h2>
+
+    <p>
+        Assigned Technician: {{ order.assignee }}
+    </p>
+
+</div>
+
+{% endblock %}

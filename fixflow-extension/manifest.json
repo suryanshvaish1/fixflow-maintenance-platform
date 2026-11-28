@@ -1,0 +1,23 @@
+{
+  "manifest_version": "0.4",
+  "name": "fixflow",
+  "version": "1.0.0",
+  "description": "Maintenance management through Claude",
+  "author": {
+    "name": "Suryansh"
+  },
+  "server": {
+    "type": "uv",
+    "entry_point": "server/mcp_server.py",
+    "mcp_config": {
+      "command": "python",
+      "args": [
+        "${__dirname}/server/mcp_server.py"
+      ],
+      "env": {
+        "PYTHONPATH": "${__dirname}/server/lib"
+      }
+    }
+  },
+  "license": "MIT"
+}

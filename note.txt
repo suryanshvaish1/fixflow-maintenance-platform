@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "fixflow": {
+      "command": "C:\\Users\\surya\\OneDrive\\fixflow-python\\.venv\\Scripts\\python.exe",
+      "args": [
+        "C:\\Users\\surya\\OneDrive\\fixflow-python\\mcp_server.py"
+      ],
+      "env": {
+        "DATABASE_FILE": "C:\\Users\\surya\\OneDrive\\fixflow-python\\data\\fixflow.db"
+      }
+    }
+  }
+}

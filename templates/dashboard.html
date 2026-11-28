@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<h1>Maintenance Dashboard</h1>
+
+<p>Welcome, {{ user }}</p>
+
+<form method="POST" action="/logout">
+    <button type="submit">Logout</button>
+</form>
+
+<h2>Create Work Order</h2>
+
+<form method="POST" action="/orders">
+
+    <input
+        name="property_name"
+        placeholder="Property Name"
+        required
+    >
+
+    <input
+        name="unit"
+        placeholder="Apartment / Unit"
+    >
+
+    <input
+        name="title"
+        placeholder="Issue Title"
+        required
+    >
+
+    <textarea
+        name="description"
+        placeholder="Issue Description"
+        required
+    ></textarea>
+
+    <input
+        name="requester"
+        placeholder="Requester Name"
+    >
+
+    <select name="priority">
+
+        <option>Low</option>
+        <option selected>Medium</option>
+        <option>High</option>
+        <option>Urgent</option>
+
+    </select>
+
+    <input
+        name="assignee"
+        placeholder="Technician"
+    >
+
+    <input
+        type="date"
+        name="due_date"
+    >
+
+    <button type="submit">
+        Create Request
+    </button>
+
+</form>
+
+
+<h2>All Work Orders</h2>
+
+<table>
+
+    <tr>
+        <th>ID</th>
+        <th>Property</th>
+        <th>Issue</th>
+        <th>Priority</th>
+        <th>Status</th>
+        <th>Technician</th>
+        <th>Update</th>
+        <th>Tracking</th>
+    </tr>
+
+    {% for order in orders %}
+
+    <tr>
+
+        <td>{{ order.id }}</td>
+
+        <td>{{ order.property_name }}</td>
+
+        <td>{{ order.title }}</td>
+
+        <td>{{ order.priority }}</td>
+
+        <td>{{ order.status }}</td>
+
+        <td>{{ order.assignee }}</td>
+
+        <td>
+
+            <form
+                method="POST"
+                action="/orders/{{ order.id }}/update"
+            >
+
+                <select name="status">
+
+                    {% for s in [
+                        'Open',
+                        'Scheduled',
+                        'In Progress',
+                        'Completed',
+                        'Cancelled'
+                    ] %}
+
+                    <option
+                        value="{{ s }}"
+                        {% if order.status == s %}
+                        selected
+                        {% endif %}
+                    >
+                        {{ s }}
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+
+                <input
+                    name="assignee"
+                    value="{{ order.assignee }}"
+                    placeholder="Technician"
+                >
+
+                <select name="priority">
+
+                    {% for p in [
+                        'Low',
+                        'Medium',
+                        'High',
+                        'Urgent'
+                    ] %}
+
+                    <option
+                        value="{{ p }}"
+                        {% if order.priority == p %}
+                        selected
+                        {% endif %}
+                    >
+                        {{ p }}
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+
+                <input
+                    type="date"
+                    name="due_date"
+                    value="{{ order.due_date }}"
+                >
+
+                <button type="submit">
+                    Save
+                </button>
+
+            </form>
+
+        </td>
+
+        <td>
+            <a href="/track/{{ order.public_token }}">
+                Track
+            </a>
+        </td>
+
+    </tr>
+
+    {% endfor %}
+
+</table>
+
+{% endblock %}
