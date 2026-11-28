@@ -1,4 +1,3 @@
-
 import os
 
 from contextlib import asynccontextmanager
@@ -52,10 +51,16 @@ app = FastAPI(
 # Session configuration
 # =====================================
 
+session_secret = os.getenv("SESSION_SECRET")
+
+if not session_secret:
+    raise RuntimeError("SESSION_SECRET environment variable is missing")
+
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SESSION_SECRET"),
-    same_site="lax"
+    secret_key=session_secret,
+    same_site="lax",
+    https_only=True
 )
 
 
@@ -110,7 +115,11 @@ def login(
 
     with connect() as con:
         user = con.execute(
-            "SELECT * FROM admins WHERE username=?",
+            """
+            SELECT *
+            FROM admins
+            WHERE username = %s
+            """,
             (username,)
         ).fetchone()
 
@@ -173,7 +182,7 @@ def dashboard(
             "orders": orders,
             "user": request.session["user"],
             "status": status,
-            "base_url": os.getenv("BASE_URL")
+            "base_url": os.getenv("BASE_URL", "")
         }
     )
 
