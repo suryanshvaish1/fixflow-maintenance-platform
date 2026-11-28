@@ -1,4 +1,3 @@
-
 import os
 
 from contextlib import asynccontextmanager
@@ -340,4 +339,77 @@ class WorkOrderUpdate(BaseModel):
     status: str | None = None
     assignee: str | None = None
     priority: str | None = None
-    due_date: str
+    due_date: str | None = None
+
+
+# =====================================
+# MCP API - Create Work Order
+# =====================================
+
+@app.post("/api/work-orders")
+def api_create_work_order(data: WorkOrderCreate):
+
+    try:
+
+        order = create_work_order(
+            data.model_dump()
+        )
+
+        return order
+
+    except ValueError as e:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+
+# =====================================
+# MCP API - List Work Orders
+# =====================================
+
+@app.get("/api/work-orders")
+def api_list_work_orders(
+    status: str = "",
+    limit: int = 50
+):
+
+    return list_work_orders(
+        status or None,
+        limit
+    )
+
+
+# =====================================
+# MCP API - Update Work Order
+# =====================================
+
+@app.patch("/api/work-orders/{order_id}")
+def api_update_work_order(
+    order_id: int,
+    data: WorkOrderUpdate
+):
+
+    try:
+
+        order = update_work_order(
+            order_id,
+            **data.model_dump(exclude_unset=True)
+        )
+
+        return order
+
+    except ValueError as e:
+
+        message = str(e)
+
+        status_code = (
+            404 if message == "Work order not found"
+            else 400
+        )
+
+        raise HTTPException(
+            status_code=status_code,
+            detail=message
+        )
